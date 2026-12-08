@@ -28,6 +28,7 @@ class MapLibreMap extends StatefulWidget {
     this.zoomGesturesEnabled = true,
     this.tiltGesturesEnabled = true,
     this.doubleClickZoomEnabled,
+    this.anchorGesturesToCenter = false,
     this.dragEnabled = true,
     this.featureTapsTriggersMapClick = false,
     this.trackCameraPosition = false,
@@ -201,6 +202,21 @@ class MapLibreMap extends StatefulWidget {
   ///
   /// This takes presedence over zoomGesturesEnabled. Only supported for web.
   final bool? doubleClickZoomEnabled;
+
+  /// True if zoom and rotate gestures should keep the center of the map in
+  /// place instead of the point under the fingers. Default is false.
+  ///
+  /// The center is the middle of the map inside its content insets (see
+  /// [MapLibreMapController.updateContentInsets]). Pinching, rotating, double
+  /// tapping, tapping with two fingers and the one-finger quick zoom all zoom
+  /// or turn the map around it, and the map does not move while two fingers
+  /// are down: only a one-finger drag pans it.
+  ///
+  /// Meant for a map whose center is the point being chosen, with a pin drawn
+  /// over it: zooming in to place the pin precisely no longer moves the point.
+  ///
+  /// Supported on Android and iOS; ignored on web.
+  final bool anchorGesturesToCenter;
 
   /// True if you want to be notified of map camera movements by the [MapLibreMapController]. Default is false.
   ///
@@ -599,6 +615,7 @@ class MapLibreMapOptions {
     required this.tiltGesturesEnabled,
     required this.zoomGesturesEnabled,
     required this.doubleClickZoomEnabled,
+    this.anchorGesturesToCenter,
     this.trackCameraPosition,
     this.myLocationEnabled,
     this.myLocationTrackingMode,
@@ -636,6 +653,7 @@ class MapLibreMapOptions {
         zoomGesturesEnabled: map.zoomGesturesEnabled,
         doubleClickZoomEnabled:
             map.doubleClickZoomEnabled ?? map.zoomGesturesEnabled,
+        anchorGesturesToCenter: map.anchorGesturesToCenter,
         myLocationEnabled: map.myLocationEnabled,
         myLocationTrackingMode: map.myLocationTrackingMode,
         myLocationRenderMode: map.myLocationRenderMode,
@@ -672,6 +690,8 @@ class MapLibreMapOptions {
   final bool zoomGesturesEnabled;
 
   final bool doubleClickZoomEnabled;
+
+  final bool? anchorGesturesToCenter;
 
   final bool? trackCameraPosition;
 
@@ -748,6 +768,7 @@ class MapLibreMapOptions {
     addIfNonNull('tiltGesturesEnabled', tiltGesturesEnabled);
     addIfNonNull('zoomGesturesEnabled', zoomGesturesEnabled);
     addIfNonNull('doubleClickZoomEnabled', doubleClickZoomEnabled);
+    addIfNonNull('anchorGesturesToCenter', anchorGesturesToCenter);
 
     addIfNonNull('trackCameraPosition', trackCameraPosition);
     addIfNonNull('myLocationEnabled', myLocationEnabled);

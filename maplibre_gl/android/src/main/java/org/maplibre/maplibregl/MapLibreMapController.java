@@ -220,6 +220,16 @@ final class MapLibreMapController
   // Tint of the attribution (i) button, or null to leave the MapLibre SDK
   // default in place. Only set through the attributionButtonColor map option.
   private Integer attributionButtonColor = null;
+  // Whether zoom and rotate gestures keep the center of the map in place: the
+  // anchorGesturesToCenter map option.
+  private boolean anchorGesturesToCenter = false;
+  // Whether this controller turned the map's move detector off because a
+  // second finger came down while the gestures are anchored.
+  private boolean moveStoppedForMultiTouch = false;
+  // The focal point is in pixels of the MapView: a new size moves its center.
+  private final View.OnLayoutChangeListener focalPointLayoutListener =
+      (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+          updateGestureFocalPoint();
   /**
    * Idempotency guards for {@link MapView} lifecycle dispatch, so each transition fires
    * once per {@link MapView} instance. See the lifecycle observer section below.
@@ -542,18 +552,29 @@ final class MapLibreMapController
       lastCameraPosition = null;
     }
 
+    // UiSettings belongs to the MapView, so a recreated view gets the focal
+    // point again here.
+    moveStoppedForMultiTouch = false;
+    mapView.removeOnLayoutChangeListener(focalPointLayoutListener);
+    mapView.addOnLayoutChangeListener(focalPointLayoutListener);
+    updateGestureFocalPoint();
+
     if (androidGesturesManager != null) {
       androidGesturesManager.setMoveGestureListener(new MoveGestureListener());
-      mapView.setOnTouchListener(
-          new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-              androidGesturesManager.onTouchEvent(event);
-
-              return draggedFeature != null;
-            }
-          });
     }
+    mapView.setOnTouchListener(
+        new View.OnTouchListener() {
+          @Override
+          public boolean onTouch(View v, MotionEvent event) {
+            stopMoveWhileMultiTouch(event);
+            if (androidGesturesManager == null) {
+              return false;
+            }
+            androidGesturesManager.onTouchEvent(event);
+
+            return draggedFeature != null;
+          }
+        });
 
     mapView.addOnStyleImageMissingListener(
         (id) -> {
@@ -3145,6 +3166,9 @@ final class MapLibreMapController
 
   @Override
   public void onCameraIdle() {
+    // The content insets are the padding of the camera, and the center of the
+    // map moves with them: map#updateContentInsets ends here too.
+    updateGestureFocalPoint();
     final Map<String, Object> arguments = new HashMap<>(2);
     if (trackCameraPosition) {
       arguments.put("position", Convert.toJson(mapLibreMap.getCameraPosition()));
@@ -3353,6 +3377,7 @@ final class MapLibreMapController
       }
     }
 
+    mapView.removeOnLayoutChangeListener(focalPointLayoutListener);
     mapViewContainer.removeView(mapView);
 
     if (mapViewResumed) {
@@ -3547,6 +3572,89 @@ final class MapLibreMapController
   @Override
   public void setDoubleClickZoomEnabled(boolean doubleClickZoomEnabled) {
     mapLibreMap.getUiSettings().setDoubleTapGesturesEnabled(doubleClickZoomEnabled);
+  }
+
+  @Override
+  public void setAnchorGesturesToCenter(boolean anchorGesturesToCenter) {
+    this.anchorGesturesToCenter = anchorGesturesToCenter;
+    if (!anchorGesturesToCenter) {
+      resumeMoveAfterMultiTouch();
+    }
+    updateGestureFocalPoint();
+  }
+
+  /**
+   * Points the zoom and rotate gestures — pinch, double tap, two-finger tap, quick zoom,
+   * rotation — at the center of the map inside its content insets while they are anchored,
+   * and back at the fingers otherwise.
+   */
+  private void updateGestureFocalPoint() {
+    if (mapLibreMap == null || mapView == null) {
+      return;
+    }
+    if (!anchorGesturesToCenter) {
+      mapLibreMap.getUiSettings().setFocalPoint(null);
+      return;
+    }
+
+    final int width = mapView.getWidth();
+    final int height = mapView.getHeight();
+    // Not laid out yet: the layout listener comes back once it is.
+    if (width == 0 || height == 0) {
+      return;
+    }
+
+    // left, top, right, bottom, in pixels.
+    final double[] padding = mapLibreMap.getCameraPosition().padding;
+    final boolean padded = padding != null && padding.length == 4;
+    final double left = padded ? padding[0] : 0;
+    final double top = padded ? padding[1] : 0;
+    final double right = padded ? padding[2] : 0;
+    final double bottom = padded ? padding[3] : 0;
+    mapLibreMap
+        .getUiSettings()
+        .setFocalPoint(
+            new PointF(
+                (float) ((left + width - right) / 2), (float) ((top + height - bottom) / 2)));
+  }
+
+  /**
+   * Keeps the map from moving under two fingers while the gestures are anchored.
+   *
+   * <p>A focal point anchors the zoom of a pinch, but the move detector still pans the map by
+   * where the fingers go. It is turned off when a second finger comes down and back on when the
+   * last one is up, so that only a one-finger drag pans: the same as iOS, whose pan takes one
+   * finger.
+   */
+  private void stopMoveWhileMultiTouch(MotionEvent event) {
+    switch (event.getActionMasked()) {
+      case MotionEvent.ACTION_POINTER_DOWN:
+        if (anchorGesturesToCenter && mapLibreMap != null && !moveStoppedForMultiTouch) {
+          final MoveGestureDetector move = mapLibreMap.getGesturesManager().getMoveGestureDetector();
+          if (move.isEnabled()) {
+            move.setEnabled(false);
+            moveStoppedForMultiTouch = true;
+          }
+        }
+        break;
+      case MotionEvent.ACTION_UP:
+      case MotionEvent.ACTION_CANCEL:
+        // Before the map sees the last finger go up, so that the move it stopped ends there.
+        resumeMoveAfterMultiTouch();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private void resumeMoveAfterMultiTouch() {
+    if (!moveStoppedForMultiTouch) {
+      return;
+    }
+    moveStoppedForMultiTouch = false;
+    if (mapLibreMap != null) {
+      mapLibreMap.getGesturesManager().getMoveGestureDetector().setEnabled(true);
+    }
   }
 
   @Override

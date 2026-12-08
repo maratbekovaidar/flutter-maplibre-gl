@@ -30,6 +30,8 @@ internal interface MapLibreMapOptionsSink {
 
     fun setDoubleClickZoomEnabled(doubleClickZoomEnabled: Boolean)
 
+    fun setAnchorGesturesToCenter(anchorGesturesToCenter: Boolean)
+
     fun setMyLocationEnabled(myLocationEnabled: Boolean)
 
     fun setMyLocationTrackingMode(myLocationTrackingMode: Int)

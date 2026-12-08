@@ -275,6 +275,10 @@ static LocationEngineRequest toLocationEngineRequest(Object o) {
     if (doubleClickZoomEnabled != null) {
       sink.setDoubleClickZoomEnabled(toBoolean(doubleClickZoomEnabled));
     }
+    final Object anchorGesturesToCenter = data.get("anchorGesturesToCenter");
+    if (anchorGesturesToCenter != null) {
+      sink.setAnchorGesturesToCenter(toBoolean(anchorGesturesToCenter));
+    }
     final Object myLocationEnabled = data.get("myLocationEnabled");
     if (myLocationEnabled != null) {
       sink.setMyLocationEnabled(toBoolean(myLocationEnabled));

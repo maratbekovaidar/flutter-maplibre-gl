@@ -44,6 +44,19 @@ class MapLibreMapController: NSObject, FlutterPlatformView, MLNMapViewDelegate, 
 
     private var doubleTapRecognizers: [UITapGestureRecognizer] = []
 
+    /// The map's own two-finger tap, which zooms out.
+    private var twoFingerTapRecognizers: [UITapGestureRecognizer] = []
+
+    /// Stand-ins for the map's double tap and two-finger tap while the gestures
+    /// are anchored to the center: `anchorRotateOrZoomGesturesToCenterCoordinate`
+    /// anchors the pinch and the rotation, but the map still zooms these two
+    /// around the fingers.
+    private var centeredDoubleTap: UITapGestureRecognizer?
+    private var centeredTwoFingerTap: UITapGestureRecognizer?
+
+    private var doubleClickZoomEnabled = true
+    private var anchorGesturesToCenter = false
+
     private var userFps: MLNMapViewPreferredFramesPerSecond = .default
     private var pausedByDart = false
     private var isBackgroundPaused = false
@@ -145,6 +158,7 @@ class MapLibreMapController: NSObject, FlutterPlatformView, MLNMapViewDelegate, 
             doubleTapRecognizers.append(recognizer as! UITapGestureRecognizer)
         }
         mapView.addGestureRecognizer(singleTap)
+        addCenteredZoomTaps(singleTap: singleTap)
 
         let longPress = UILongPressGestureRecognizer(
             target: self,
@@ -2775,9 +2789,93 @@ class MapLibreMapController: NSObject, FlutterPlatformView, MLNMapViewDelegate, 
     }
 
     func setDoubleClickZoomEnabled(doubleClickZoomEnabled: Bool) {
-        for recognizer in doubleTapRecognizers {
-            recognizer.isEnabled = doubleClickZoomEnabled
+        self.doubleClickZoomEnabled = doubleClickZoomEnabled
+        updateZoomTaps()
+    }
+
+    func setAnchorGesturesToCenter(anchorGesturesToCenter: Bool) {
+        self.anchorGesturesToCenter = anchorGesturesToCenter
+        mapView.anchorRotateOrZoomGesturesToCenterCoordinate = anchorGesturesToCenter
+        updateZoomTaps()
+    }
+
+    /// Adds the taps that zoom around the center of the map, off until the
+    /// gestures are anchored to it. Each waits for what the map's own one waits
+    /// for, and what waits for the map's one waits for it, so that they take
+    /// turns with the other gestures in the same way.
+    private func addCenteredZoomTaps(singleTap: UITapGestureRecognizer) {
+        let recognizers = mapView.gestureRecognizers ?? []
+
+        let doubleTap = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleCenteredDoubleTap(sender:))
+        )
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.isEnabled = false
+        singleTap.require(toFail: doubleTap)
+        // The quick zoom, a tap and then a drag, starts like a double tap.
+        for recognizer in recognizers {
+            if let quickZoom = recognizer as? UILongPressGestureRecognizer,
+               quickZoom.numberOfTapsRequired == 1
+            {
+                quickZoom.require(toFail: doubleTap)
+            }
         }
+        mapView.addGestureRecognizer(doubleTap)
+        centeredDoubleTap = doubleTap
+
+        let twoFingerTap = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleCenteredTwoFingerTap(sender:))
+        )
+        twoFingerTap.numberOfTouchesRequired = 2
+        twoFingerTap.isEnabled = false
+        for recognizer in recognizers {
+            if let tap = recognizer as? UITapGestureRecognizer,
+               tap.numberOfTouchesRequired == 2, tap.numberOfTapsRequired == 1
+            {
+                twoFingerTapRecognizers.append(tap)
+            }
+            // A pinch, a turn or a tilt is not a tap, however it ends.
+            if recognizer is UIPinchGestureRecognizer
+                || recognizer is UIRotationGestureRecognizer
+                || (recognizer as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2
+            {
+                twoFingerTap.require(toFail: recognizer)
+            }
+        }
+        mapView.addGestureRecognizer(twoFingerTap)
+        centeredTwoFingerTap = twoFingerTap
+    }
+
+    /// Gives the double tap and the two-finger tap to the map, or to the
+    /// centered stand-ins while the gestures are anchored.
+    private func updateZoomTaps() {
+        for recognizer in doubleTapRecognizers {
+            recognizer.isEnabled = doubleClickZoomEnabled && !anchorGesturesToCenter
+        }
+        centeredDoubleTap?.isEnabled = doubleClickZoomEnabled && anchorGesturesToCenter
+        for recognizer in twoFingerTapRecognizers {
+            recognizer.isEnabled = !anchorGesturesToCenter
+        }
+        centeredTwoFingerTap?.isEnabled = anchorGesturesToCenter
+    }
+
+    @objc private func handleCenteredDoubleTap(sender: UITapGestureRecognizer) {
+        guard sender.state == .recognized else { return }
+        zoomAroundCenter(by: 1)
+    }
+
+    @objc private func handleCenteredTwoFingerTap(sender: UITapGestureRecognizer) {
+        guard sender.state == .recognized else { return }
+        zoomAroundCenter(by: -1)
+    }
+
+    /// Zooms to the next whole level, as the map's own taps do, around the
+    /// center of the map inside its content insets.
+    private func zoomAroundCenter(by levels: Double) {
+        guard mapView.allowsZooming else { return }
+        mapView.setZoomLevel(mapView.zoomLevel.rounded() + levels, animated: true)
     }
 
     func setMyLocationEnabled(myLocationEnabled: Bool) {

@@ -78,5 +78,23 @@ void main() {
 
       expect(diff, isEmpty);
     });
+
+    test('sends only anchorGesturesToCenter when it is turned on', () {
+      final diff = MapLibreMapOptions.fromWidget(MapLibreMap()).updatesMap(
+        MapLibreMapOptions.fromWidget(
+          MapLibreMap(anchorGesturesToCenter: true),
+        ),
+      );
+
+      expect(diff, {'anchorGesturesToCenter': true});
+    });
+  });
+
+  group('MapLibreMapOptions.toMap', () {
+    test('keeps gestures anchored to the fingers by default', () {
+      final options = MapLibreMapOptions.fromWidget(MapLibreMap()).toMap();
+
+      expect(options['anchorGesturesToCenter'], isFalse);
+    });
   });
 }

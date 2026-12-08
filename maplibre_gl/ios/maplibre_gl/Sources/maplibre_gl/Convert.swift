@@ -52,6 +52,9 @@ class Convert {
         if let doubleClickZoomEnabled = options["doubleClickZoomEnabled"] as? Bool {
             delegate.setDoubleClickZoomEnabled(doubleClickZoomEnabled: doubleClickZoomEnabled)
         }
+        if let anchorGesturesToCenter = options["anchorGesturesToCenter"] as? Bool {
+            delegate.setAnchorGesturesToCenter(anchorGesturesToCenter: anchorGesturesToCenter)
+        }
         if let myLocationEnabled = options["myLocationEnabled"] as? Bool {
             delegate.setMyLocationEnabled(myLocationEnabled: myLocationEnabled)
         }

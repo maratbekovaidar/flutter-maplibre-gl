@@ -30,6 +30,7 @@ class MapLibreMapBuilder implements MapLibreMapOptionsSink {
   private boolean translucentRequested = false;
   private boolean hybridCompositionActive = false;
   private Integer attributionButtonColor = null;
+  private boolean anchorGesturesToCenter = false;
 
   MapLibreMapController build(
       int id,
@@ -66,6 +67,8 @@ class MapLibreMapBuilder implements MapLibreMapOptionsSink {
     if (null != attributionButtonColor) {
       controller.setAttributionButtonColor(attributionButtonColor);
     }
+
+    controller.setAnchorGesturesToCenter(anchorGesturesToCenter);
 
     return controller;
   }
@@ -127,6 +130,13 @@ class MapLibreMapBuilder implements MapLibreMapOptionsSink {
   @Override
   public void setDoubleClickZoomEnabled(boolean doubleClickZoomEnabled) {
     options.doubleTapGesturesEnabled(doubleClickZoomEnabled);
+  }
+
+  @Override
+  public void setAnchorGesturesToCenter(boolean anchorGesturesToCenter) {
+    // The focal point lives in UiSettings, which only exists once the map is
+    // ready, so stash it and forward to the controller in build().
+    this.anchorGesturesToCenter = anchorGesturesToCenter;
   }
 
   @Override
